@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Snake Evolution</title>
+    <style>
+        body {
+            font-family: monospace;
+            background: #000;
+            color: #0f0;
+            padding: 20px;
+        }
+        h1 { text-align: center; margin-bottom: 20px; }
+        #info {
+            text-align: center;
+            background: #111;
+            padding: 15px;
+            margin: 20px 0;
+            border: 2px solid #0f0;
+            font-size: 20px;
+        }
+        #controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #0f0;
+            color: #000;
+            border: none;
+            padding: 12px 25px;
+            font-size: 16px;
+            font-weight: bold;
+            margin: 5px;
+            cursor: pointer;
+        }
+        button:hover { background: #0d0; }
+        button:disabled { background: #555; color: #888; }
+        #speed {
+            font-size: 16px;
+            color: #ff0;
+        }
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 10px;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+        .box {
+            background: #111;
+            border: 2px solid #333;
+            padding: 5px;
+        }
+        .box.winner { border-color: gold; }
+        .box.loser { opacity: 0.4; }
+        .label {
+            text-align: center;
+            margin-bottom: 5px;
+            font-size: 10px;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            background: #000;
+            border: 2px solid #0f0;
+        }
+    </style>
+</head>
+<body>
+    <h1>SNAKE EVOLUTION - PURE GENETIC ALGORITHM</h1>
+    <div id="info">
+        GEN: <span id="gen">0</span> |
+        ROUND: <span id="round">0</span>/10 |
+        BEST: <span id="best">0.0</span> |
+        ALL-TIME: <span id="alltime">0.0</span>
+    </div>
+    <div id="controls">
+        <button id="startBtn" onclick="startEvo()">START</button>
+        <button id="pauseBtn" onclick="pauseEvo()" disabled>PAUSE</button>
+        <button id="stopBtn" onclick="stopEvo()" disabled>STOP</button>
+        <button onclick="speedUp()">SPEED ++</button>
+        <button onclick="speedDown()">SPEED --</button>
+        <div id="speed">Speed: 50ms</div>
+    </div>
+    <div id="grid"></div>
+
+    <script>
+        const SIZE = 5;
+        const CELL = 30;
+        const POP = 100;
+
+        let gameSpeed = 50;
+        let running = false;
+        let paused = false;
+
+        // RNG
+        class RNG {
+            constructor(s) { this.s = s; }
+            next() {
+                this.s = (this.s * 9301 + 49297) % 233280;
+                return this.s / 233280;
+            }
+            int(n) { return Math.floor(this.next() * n); }
+        }
+
+        // Brain - Pure genetic, NO backprop
+        class Brain {
+            constructor() {
+                this.w1 = this.rand(20, 8);
+                this.b1 = this.arr(20);
+                this.w2 = this.rand(3, 20);
+                this.b2 = this.arr(3);
+            }
+
+            rand(r, c) {
+                return Array(r).fill().map(() => Array(c).fill().map(() => Math.random() * 2 - 1));
+            }
+
+            arr(n) {
+                return Array(n).fill().map(() => Math.random() * 2 - 1);
+            }
+
+            forward(inp) {
+                let h = this.b1.map((b, i) => {
+                    let s = b;
+                    for (let j = 0; j < 8; j++) s += inp[j] * this.w1[i][j];
+                    return Math.tanh(s);
+                });
+                return this.b2.map((b, i) => {
+                    let s = b;
+                    for (let j = 0; j < 20; j++) s += h[j] * this.w2[i][j];
+                    return s;
+                });
+            }
+
+            clone() {
+                let c = new Brain();
+                c.w1 = this.w1.map(r => [...r]);
+                c.b1 = [...this.b1];
+                c.w2 = this.w2.map(r => [...r]);
+                c.b2 = [...this.b2];
+                return c;
+            }
+
+            mutate(r) {
+                const m = v => Math.random() < r ? v + (Math.random() - 0.5) : v;
+                this.w1 = this.w1.map(row => row.map(m));
+                this.b1 = this.b1.map(m);
+                this.w2 = this.w2.map(row => row.map(m));
+                this.b2 = this.b2.map(m);
+            }
+        }
+
+        // Snake
+        class Snake {
+            constructor(seed, maxMoves) {
+                this.rng = new RNG(seed);
+                this.body = [{x: 2, y: 2}];
+                this.dx = 1;
+                this.dy = 0;
+                this.food = this.newFood();
+                this.score = 0;
+                this.alive = true;
+                this.moves = 0;
+                this.maxMoves = maxMoves;
+            }
+
+            newFood() {
+                let f;
+                do {
+                    f = {x: this.rng.int(SIZE), y: this.rng.int(SIZE)};
+                } while (this.body.some(s => s.x === f.x && s.y === f.y));
+                return f;
+            }
+
+            turn(dir) {
+                if (dir === 0) [this.dx, this.dy] = [-this.dy, this.dx];
+                else if (dir === 2) [this.dx, this.dy] = [this.dy, -this.dx];
+            }
+
+            step() {
+                if (!this.alive) return;
+
+                this.moves++;
+                if (this.moves > this.maxMoves) {
+                    this.alive = false;
+                    return;
+                }
+
+                let nx = this.body[0].x + this.dx;
+                let ny = this.body[0].y + this.dy;
+
+                if (nx < 0 || nx >= SIZE || ny < 0 || ny >= SIZE) {
+                    this.alive = false;
+                    return;
+                }
+
+                if (this.body.some(s => s.x === nx && s.y === ny)) {
+                    this.alive = false;
+                    return;
+                }
+
+                this.body.unshift({x: nx, y: ny});
+
+                if (nx === this.food.x && ny === this.food.y) {
+                    this.score++;
+                    this.moves = 0;
+                    this.food = this.newFood();
+                } else {
+                    this.body.pop();
+                }
+            }
+
+            see() {
+                let h = this.body[0];
+                let dx = (this.food.x - h.x) / SIZE;
+                let dy = (this.food.y - h.y) / SIZE;
+
+                let check = dir => {
+                    let x = h.x + dir.dx;
+                    let y = h.y + dir.dy;
+                    if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return 1;
+                    if (this.body.some(s => s.x === x && s.y === y)) return 1;
+                    return 0;
+                };
+
+                let d = [
+                    check({dx: this.dx, dy: this.dy}),
+                    check({dx: -this.dy, dy: this.dx}),
+                    check({dx: this.dy, dy: -this.dx})
+                ];
+
+                return [dx, dy, ...d, this.dx, this.dy, this.body.length / 25];
+            }
+        }
+
+        // Agent - Pure genetic, fitness = avg score across 10 rounds
+        class Agent {
+            constructor(id) {
+                this.id = id;
+                this.brain = new Brain();
+                this.scores = [];
+            }
+
+            decide(snake) {
+                let v = snake.see();
+                let o = this.brain.forward(v);
+                return o.indexOf(Math.max(...o));
+            }
+
+            record(s) {
+                this.scores.push(s);
+            }
+
+            get avg() {
+                return this.scores.length ? this.scores.reduce((a, b) => a + b) / this.scores.length : 0;
+            }
+
+            reset() {
+                this.scores = [];
+            }
+        }
+
+        // Display
+        class View {
+            constructor(id) {
+                this.box = document.createElement('div');
+                this.box.className = 'box';
+
+                this.label = document.createElement('div');
+                this.label.className = 'label';
+                this.label.innerHTML = `Agent ${id}<br>Score: <span id="s${id}">0</span> | Avg: <span id="a${id}">0</span>`;
+
+                this.canvas = document.createElement('canvas');
+                this.canvas.width = SIZE * CELL;
+                this.canvas.height = SIZE * CELL;
+                this.ctx = this.canvas.getContext('2d');
+
+                this.box.appendChild(this.label);
+                this.box.appendChild(this.canvas);
+                document.getElementById('grid').appendChild(this.box);
+            }
+
+            draw(snake) {
+                this.ctx.fillStyle = '#000';
+                this.ctx.fillRect(0, 0, SIZE * CELL, SIZE * CELL);
+
+                this.ctx.fillStyle = '#f00';
+                this.ctx.fillRect(snake.food.x * CELL + 1, snake.food.y * CELL + 1, CELL - 2, CELL - 2);
+
+                snake.body.forEach((s, i) => {
+                    this.ctx.fillStyle = i === 0 ? '#0f0' : '#0a0';
+                    this.ctx.fillRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2);
+                });
+            }
+
+            update(score, avg, id) {
+                document.getElementById('s' + id).textContent = score;
+                document.getElementById('a' + id).textContent = avg.toFixed(1);
+            }
+
+            mark(type) {
+                this.box.className = type ? 'box winner' : 'box loser';
+            }
+
+            clear() {
+                this.box.className = 'box';
+            }
+        }
+
+        // State
+        let generation = 0;
+        let currentRound = 0;
+        let bestEver = 0;
+
+        let agents = Array(POP).fill().map((_, i) => new Agent(i));
+        let views = Array(POP).fill().map((_, i) => new View(i));
+
+        // Play one round
+        async function playRound() {
+            let seed = generation * 10000 + currentRound;
+            let maxMoves = generation < 100 ? 50 : 100;
+            let snakes = Array(POP).fill().map(() => new Snake(seed, maxMoves));
+
+            // Wait until 50 snakes are dead (only need top 50)
+            while (snakes.filter(s => !s.alive).length < 50) {
+                if (!running) return false;
+                while (paused) {
+                    await sleep(100);
+                    if (!running) return false;
+                }
+
+                for (let i = 0; i < POP; i++) {
+                    if (snakes[i].alive) {
+                        let action = agents[i].decide(snakes[i]);
+                        snakes[i].turn(action);
+                        snakes[i].step();
+
+                        views[i].draw(snakes[i]);
+                        views[i].update(snakes[i].score, agents[i].avg, i);
+                    }
+                }
+
+                updateInfo();
+                await sleep(gameSpeed);
+            }
+
+            snakes.forEach(s => s.alive = false);
+            for (let i = 0; i < POP; i++) {
+                agents[i].record(snakes[i].score);
+            }
+
+            return true;
+        }
+
+        // Run generation
+        async function runGeneration() {
+            agents.forEach(a => a.reset());
+            views.forEach(v => v.clear());
+
+            for (currentRound = 1; currentRound <= 10; currentRound++) {
+                if (!await playRound()) return false;
+            }
+
+            evolve();
+            generation++;
+            currentRound = 0;
+            return true;
+        }
+
+        // Evolution
+        function evolve() {
+            let sorted = agents.map((a, i) => ({a, i})).sort((x, y) => y.a.avg - x.a.avg);
+            bestEver = Math.max(bestEver, sorted[0].a.avg);
+
+            // Mark top 50 as winners, bottom 50 as losers
+            for (let i = 0; i < POP; i++) {
+                views[sorted[i].i].mark(i < 50);
+            }
+
+            let newAgents = [];
+
+            // Top 50 winners - pure reproducers (NO mutation)
+            for (let i = 0; i < 50; i++) {
+                let winner = new Agent(i);
+                winner.brain = sorted[i].a.brain.clone();
+                newAgents.push(winner);
+            }
+
+            // Bottom 50 researchers - mutations grow from tiny to MASSIVE
+            for (let i = 0; i < 50; i++) {
+                let researcher = new Agent(i + 50);
+                researcher.brain = sorted[i].a.brain.clone();
+                // Mutation rate from 0.001 (0.1%) to 0.3 (30%)
+                // Exponential growth - last ones get wild mutations
+                let t = i / 49;
+                let mutationRate = 0.001 + t * t * 0.299; // quadratic growth
+                researcher.brain.mutate(mutationRate);
+                newAgents.push(researcher);
+            }
+
+            agents = newAgents;
+        }
+
+        // UI
+        function updateInfo() {
+            document.getElementById('gen').textContent = generation;
+            document.getElementById('round').textContent = currentRound;
+            document.getElementById('best').textContent = Math.max(...agents.map(a => a.avg)).toFixed(1);
+            document.getElementById('alltime').textContent = bestEver.toFixed(1);
+        }
+
+        function sleep(ms) {
+            return new Promise(r => setTimeout(r, ms));
+        }
+
+        async function startEvo() {
+            if (running) return;
+            running = true;
+            paused = false;
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('pauseBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = false;
+
+            while (running) {
+                if (!await runGeneration()) break;
+            }
+
+            running = false;
+            paused = false;
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = true;
+        }
+
+        function pauseEvo() {
+            paused = !paused;
+            document.getElementById('pauseBtn').textContent = paused ? 'RESUME' : 'PAUSE';
+        }
+
+        function stopEvo() {
+            running = false;
+            paused = false;
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('pauseBtn').textContent = 'PAUSE';
+        }
+
+        function speedUp() {
+            gameSpeed = Math.max(5, gameSpeed - 10);
+            document.getElementById('speed').textContent = `Speed: ${gameSpeed}ms`;
+        }
+
+        function speedDown() {
+            gameSpeed = Math.min(200, gameSpeed + 10);
+            document.getElementById('speed').textContent = `Speed: ${gameSpeed}ms`;
+        }
+    </script>
+</body>
+</html>
