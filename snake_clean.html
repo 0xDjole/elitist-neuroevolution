@@ -67,7 +67,7 @@
     </style>
 </head>
 <body>
-    <h1>SNAKE EVOLUTION - PURE GENETIC ALGORITHM</h1>
+    <h1>SNAKE EVOLUTION - DEEP NEUROEVOLUTION</h1>
     <div id="info">
         GEN: <span id="gen">0</span> |
         ROUND: <span id="round">0</span>/10 |
@@ -103,13 +103,16 @@
             int(n) { return Math.floor(this.next() * n); }
         }
 
-        // Brain - Pure genetic, NO backprop
+        // Brain - Pure genetic, NO backprop - Deep with 2 hidden layers
         class Brain {
             constructor() {
-                this.w1 = this.rand(20, 8);
-                this.b1 = this.arr(20);
-                this.w2 = this.rand(3, 20);
-                this.b2 = this.arr(3);
+                // 8 → 25 → 20 → 3
+                this.w1 = this.rand(25, 8);   // First hidden layer
+                this.b1 = this.arr(25);
+                this.w2 = this.rand(20, 25);  // Second hidden layer
+                this.b2 = this.arr(20);
+                this.w3 = this.rand(3, 20);   // Output layer
+                this.b3 = this.arr(3);
             }
 
             rand(r, c) {
@@ -121,14 +124,24 @@
             }
 
             forward(inp) {
-                let h = this.b1.map((b, i) => {
+                // First hidden layer (25 neurons)
+                let h1 = this.b1.map((b, i) => {
                     let s = b;
                     for (let j = 0; j < 8; j++) s += inp[j] * this.w1[i][j];
                     return Math.tanh(s);
                 });
-                return this.b2.map((b, i) => {
+
+                // Second hidden layer (20 neurons)
+                let h2 = this.b2.map((b, i) => {
                     let s = b;
-                    for (let j = 0; j < 20; j++) s += h[j] * this.w2[i][j];
+                    for (let j = 0; j < 25; j++) s += h1[j] * this.w2[i][j];
+                    return Math.tanh(s);
+                });
+
+                // Output layer (3 neurons)
+                return this.b3.map((b, i) => {
+                    let s = b;
+                    for (let j = 0; j < 20; j++) s += h2[j] * this.w3[i][j];
                     return s;
                 });
             }
@@ -139,6 +152,8 @@
                 c.b1 = [...this.b1];
                 c.w2 = this.w2.map(r => [...r]);
                 c.b2 = [...this.b2];
+                c.w3 = this.w3.map(r => [...r]);
+                c.b3 = [...this.b3];
                 return c;
             }
 
@@ -148,6 +163,8 @@
                 this.b1 = this.b1.map(m);
                 this.w2 = this.w2.map(row => row.map(m));
                 this.b2 = this.b2.map(m);
+                this.w3 = this.w3.map(row => row.map(m));
+                this.b3 = this.b3.map(m);
             }
         }
 
@@ -387,14 +404,14 @@
                 newAgents.push(winner);
             }
 
-            // Bottom 50 researchers - mutations grow from tiny to MASSIVE
+            // Bottom 50 researchers - mutations grow from tiny to WILD
             for (let i = 0; i < 50; i++) {
                 let researcher = new Agent(i + 50);
                 researcher.brain = sorted[i].a.brain.clone();
-                // Mutation rate from 0.001 (0.1%) to 0.3 (30%)
-                // Exponential growth - last ones get wild mutations
+                // Mutation rate from 0.001 (0.1%) to 0.5 (50%)
+                // Quadratic growth - last ones get CRAZY mutations
                 let t = i / 49;
-                let mutationRate = 0.001 + t * t * 0.299; // quadratic growth
+                let mutationRate = 0.001 + t * t * 0.499; // 0.1% → 50%
                 researcher.brain.mutate(mutationRate);
                 newAgents.push(researcher);
             }

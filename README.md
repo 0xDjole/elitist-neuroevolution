@@ -1,6 +1,6 @@
-# Elitist Neuroevolution
+# Deep Elitist Neuroevolution
 
-A pure genetic algorithm that evolves neural networks to play Snake, using elitist selection and gradient mutation rates.
+A pure genetic algorithm that evolves deep neural networks to play Snake, using elitist selection and gradient mutation rates.
 
 ## What is this?
 
@@ -12,13 +12,16 @@ This is an **Elitist (50+50) Evolution Strategy** for training neural networks t
 - **Top 50 (Alphas)**: Pure reproducers - exact clones, NO mutation
 - **Bottom 50 (Researchers)**: Explorers with gradient mutations
   - Clone of winner #1 → 0.1% mutation
-  - Clone of winner #25 → ~9% mutation
-  - Clone of winner #50 → 30% mutation (crazy exploration!)
+  - Clone of winner #25 → ~12% mutation
+  - Clone of winner #50 → 50% mutation (WILD exploration!)
 
-### Neural Network
+### Neural Network (Deep!)
 - **8 inputs**: food direction, danger sensors, wall distances
-- **20 hidden neurons** (tanh activation)
+- **25 hidden neurons** (first layer, tanh activation)
+- **20 hidden neurons** (second layer, tanh activation)
 - **3 outputs**: turn left, go straight, turn right
+
+Architecture: 8 → 25 → 20 → 3
 
 ### Evolution Process
 1. All 100 agents play 10 identical games (same food spawns)
@@ -29,7 +32,7 @@ This is an **Elitist (50+50) Evolution Strategy** for training neural networks t
 
 ### Key Features
 - **Pure genetic evolution** - no backpropagation, no gradient descent
-- **Gradient mutations** - worse performers get wilder mutations (quadratic growth 0.1% → 30%)
+- **Gradient mutations** - worse performers get wilder mutations (quadratic growth 0.1% → 50%)
 - **Elitist selection** - best genes preserved perfectly
 - **Fair testing** - all agents face identical challenges each round
 - **Speed optimization** - round ends when 50 agents die (only need top 50)
@@ -69,7 +72,7 @@ Similar to:
 - OpenAI ES (2017)
 - NEAT (but we only evolve weights, not topology)
 
-**What's novel:** The gradient mutation rate based on rank (0.1% → 30% quadratically) isn't standard in ES literature. Most use uniform mutation or adaptive schemes like CMA-ES.
+**What's novel:** The gradient mutation rate based on rank (0.1% → 50% quadratically) isn't standard in ES literature. Most use uniform mutation or adaptive schemes like CMA-ES.
 
 ## Stats
 
@@ -77,7 +80,7 @@ Similar to:
 - **Rounds per generation**: 10
 - **Max moves per round**: 50 (first 100 gens), then 100
 - **Grid size**: 5x5
-- **Neural network params**: 8×20 + 20 + 20×3 + 3 = 223 weights per brain
+- **Neural network params**: (8×25 + 25) + (25×20 + 20) + (20×3 + 3) = 225 + 520 + 63 = **808 weights** per brain
 
 ## Why no backpropagation?
 
